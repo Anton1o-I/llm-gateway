@@ -1,0 +1,68 @@
+name: llm-gateway
+
+# TODO: pin both images to a digest; floating tags change on `docker compose pull`.
+services:
+  # ── Model Gateway ──────────────────────────────────────────
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: alfred-litellm
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - ./config/litellm.yaml:/app/config.yaml
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      # /health requires auth; /health/liveliness is the unauthenticated probe.
+      # The image ships no curl, so probe with python.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - default      # reaches ollama
+      - home-agent   # reaches phoenix:4317 for traces
+
+  # ── Local LLM inference (Ollama on RTX 4090) ──────────────
+  # Containerized so the lifecycle lives in compose alongside the rest of the
+  # stack. To pull models: `docker exec alfred-ollama ollama pull <model>`.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: alfred-ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+      # Match the host install pattern — unload model from VRAM after 5 min idle.
+      - OLLAMA_KEEP_ALIVE=5m
+      # Explicit instead of relying on Ollama's default — curator's
+      # triage_concurrency matches this. Without it, client-side concurrency
+      # just queues requests server-side and they can blow their timeout
+      # waiting, not executing.
+      - OLLAMA_NUM_PARALLEL=2
+    volumes:
+      - ollama_models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+networks:
+  # Owned by home-agent's compose project. It must exist before this stack starts.
+  home-agent:
+    external: true
+    name: home-agent_default
+
+volumes:
+  # Created by home-agent's compose project, which no longer declares it.
+  # External so `docker compose down -v` here can't delete the models.
+  ollama_models:
+    external: true
+    name: home-agent_ollama_models
