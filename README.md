@@ -45,3 +45,7 @@ Two things come from `home-agent`'s compose project and must already exist:
 ## Add a consumer
 
 Point any OpenAI-compatible client at `http://localhost:4000/v1` with the master key and use an alias as the model name.
+
+## License
+
+MIT
