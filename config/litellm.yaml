@@ -92,7 +92,11 @@ model_list:
 # ── Router settings ──────────────────────────────────────────
 router_settings:
   routing_strategy: "simple-shuffle"  # or "least-busy", "latency-based-routing"
-  num_retries: 2
+  # One retry covers a dropped connection. A 429 gets none: retrying straight
+  # away only uses up more of the same per-minute limit.
+  num_retries: 1
+  retry_policy:
+    RateLimitErrorRetries: 0
   timeout: 120
   retry_after: 5
   allowed_fails: 2
