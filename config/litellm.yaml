@@ -81,6 +81,16 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
       timeout: 180
 
+  # What the Anthropic models fall back to. This model only accepts tool calls
+  # on OpenAI's Responses API, which `responses/` selects, and typed replies
+  # need tool calls. It rejects `temperature`.
+  - model_name: cloud-backup
+    litellm_params:
+      model: openai/responses/gpt-6.2-sol
+      api_key: os.environ/OPENAI_API_KEY
+      timeout: 180
+      additional_drop_params: ["temperature"]
+
   # ── Cloud models (Gemini) ─────────────────────────────────
   # Needs GEMINI_API_KEY in .env. Look up the current model id before enabling.
   # - model_name: gemini-codegen
@@ -101,22 +111,21 @@ router_settings:
   retry_after: 5
   allowed_fails: 2
 
-  # NO automatic fallback from local to cloud. Cloud (Anthropic) is opt-in
-  # only — a request must explicitly target `cloud-default` or `cloud-strong`
-  # to spend money. If local fails, the request fails loudly so the agent
-  # (or the user) can decide whether to escalate.
-  fallbacks: []
+  # A paid model may fall back to another paid one, for example when the
+  # Anthropic credits run out. A local model must NEVER fall back to a paid
+  # one: if local fails, the request fails loudly. tests/ enforces this.
+  fallbacks:
+    - cloud-default: [cloud-backup]
+    - cloud-strong: [cloud-backup]
 
 # ── General settings ─────────────────────────────────────────
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
-  # Alfred tracks spend in its own `budget/` module against SQLite; we don't
-  # run a Postgres for LiteLLM. Recent proxy builds assume a DB on the
-  # request path, which 400s with `no_db_connection`. These three flags tell
-  # the proxy to skip the DB writes and proceed when the DB is absent.
-  disable_spend_logs: true
-  disable_adding_master_key_hash_to_db: true
-  allow_requests_on_db_unavailable: true
+  # Holds spend, keys and the monthly limit. The limit is set on the `homelab`
+  # team by setup_keys.py: LiteLLM's gateway-wide `max_budget` let requests
+  # through long after it was passed when tested on 1.82.6.
+  database_url: os.environ/DATABASE_URL
+  store_prompts_in_spend_logs: false
 
 litellm_settings:
   drop_params: true   # silently drop unsupported params per provider

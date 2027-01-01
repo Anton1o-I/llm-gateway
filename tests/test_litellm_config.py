@@ -38,10 +38,19 @@ def _strings(node: Any, path: str = "") -> Iterator[tuple[str, str]]:
         yield path, node
 
 
+def _is_local(config: dict[str, Any], alias: str) -> bool:
+    models = {m["model_name"]: m["litellm_params"]["model"] for m in config["model_list"]}
+    return models[alias].startswith("ollama")
+
+
 @pytest.mark.parametrize("section", ["router_settings", "litellm_settings"])
 @pytest.mark.parametrize("key", FALLBACK_KEYS)
-def test_no_automatic_fallbacks(config: dict[str, Any], section: str, key: str) -> None:
-    assert not config[section].get(key), f"{section}.{key} would send traffic to another model"
+def test_local_models_never_fall_back(config: dict[str, Any], section: str, key: str) -> None:
+    rules = config[section].get(key) or []
+    assert key != "default_fallbacks" or not rules, "a default fallback covers local models too"
+    for rule in rules:
+        for source in rule:
+            assert source != "*" and not _is_local(config, source), f"{source} would cost money"
 
 
 def test_no_shell_style_variables(config: dict[str, Any]) -> None:

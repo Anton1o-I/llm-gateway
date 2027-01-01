@@ -12,6 +12,11 @@ services:
       - ./config/litellm.yaml:/app/config.yaml
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@litellm-db:5432/litellm
+    depends_on:
+      litellm-db:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
@@ -25,6 +30,25 @@ services:
     networks:
       - default      # reaches ollama
       - home-agent   # reaches phoenix:4317 for traces
+
+  # ── Spend, keys and limits for LiteLLM. Not reachable from outside. ──
+  litellm-db:
+    image: postgres:16-alpine
+    container_name: litellm-db
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD}
+      POSTGRES_DB: litellm
+    volumes:
+      - litellm_db:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - default
 
   # ── Local LLM inference (Ollama on RTX 4090) ──────────────
   # Containerized so the lifecycle lives in compose alongside the rest of the
@@ -61,6 +85,7 @@ networks:
     name: home-agent_default
 
 volumes:
+  litellm_db:
   # Created by home-agent's compose project, which no longer declares it.
   # External so `docker compose down -v` here can't delete the models.
   ollama_models:
