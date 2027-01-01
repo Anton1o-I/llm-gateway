@@ -1,53 +1,40 @@
 model_list:
   # ── Local models (Ollama on homelab) ──────────────────────
-  # Qwen 3 14B with thinking disabled. The `think: false` param disables
-  # Qwen 3's <think> blocks at the Ollama API level — those blocks break
-  # Pydantic AI's typed-output tool-call parsing. Disabling at the server
-  # gets non-thinking output uniformly, regardless of how Pydantic AI
-  # frames the call (tools, JSON mode, etc.).
+  # Alfred's three aliases all use one model, so Ollama never swaps models in the
+  # middle of a chat. Qwen 3.5 35B is a MoE with ~3B active params per token, so it
+  # stays fast. To change it, change all three. They must also share num_ctx:
+  # Ollama reloads the model when that differs.
+  #
+  # `ollama_chat/` sends the whole conversation, tool results included. With
+  # `ollama/` the model never sees a tool's result and calls the tool again.
+  #
+  # `think: false` turns off reasoning text, which breaks typed replies.
+  # `drop_params: false` keeps LiteLLM from stripping it.
   - model_name: local-default
-    litellm_params:
-      model: ollama/qwen3:14b
+    litellm_params: &alfred_model
+      model: ollama_chat/qwen3.5:35b-a3b
       api_base: os.environ/OLLAMA_BASE_URL
       timeout: 120
       max_tokens: 4096
       temperature: 0.2
       num_ctx: 8192
       think: false
-      drop_params: false   # don't strip `think` — Ollama recognizes it even though OpenAI doesn't
+      drop_params: false
 
-  # Batched triage classification — small/fast model, short timeout so a
-  # stuck call fails quickly instead of queueing behind OLLAMA_NUM_PARALLEL.
-  # Replaces the old local-fast slot (never used by any agent).
+  # For agents that pick their own tools (meals).
+  - model_name: local-strong
+    litellm_params: *alfred_model
+
+  # Batched sorting of articles for the weekly digest. Short timeout, so a stuck
+  # call fails quickly instead of queueing behind OLLAMA_NUM_PARALLEL.
   - model_name: local-triage
     litellm_params:
-      model: ollama/qwen3.5:9b
-      api_base: os.environ/OLLAMA_BASE_URL
+      <<: *alfred_model
       timeout: 40
       max_tokens: 768
-      temperature: 0.2
-      num_ctx: 8192
-      think: false
-      drop_params: false
 
-  # Higher-quality local tier (MoE, ~3B active params/token — stays fast
-  # despite the larger total size). Added 2026-12-29 as an upgrade path;
-  # scoped as its own tier rather than replacing local-default so existing
-  # agents (calendar, tasks, briefings) are unaffected. Not yet wired into
-  # any agent — available for curator or future local-heavy work.
-  - model_name: local-strong
-    litellm_params:
-      model: ollama/qwen3.5:35b-a3b
-      api_base: os.environ/OLLAMA_BASE_URL
-      timeout: 120
-      max_tokens: 4096
-      temperature: 0.2
-      num_ctx: 8192
-      think: false
-      drop_params: false
-
-  # Codegen for codegen-mcp. Same model as local-triage, but sized for writing
-  # code: triage's 768-token cap and 40s timeout truncate longer functions.
+  # Codegen for codegen-mcp. A separate, smaller model with room for
+  # whole files. Using it unloads Alfred's model, so Alfred's next message is slower.
   - model_name: local-codegen
     litellm_params:
       model: ollama/qwen3.5:9b

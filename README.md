@@ -26,10 +26,10 @@ Two things come from `home-agent`'s compose project and must already exist:
 
 | Alias | Model | Notes |
 |---|---|---|
-| `local-default` | qwen3:14b | |
-| `local-triage` | qwen3.5:9b | short classification, 768-token cap, 40s timeout |
+| `local-default` | qwen3.5:35b-a3b | everything in Alfred except the two below. 21 GB VRAM, so Ollama unloads other models to run it |
+| `local-triage` | qwen3.5:35b-a3b | sorting digest articles, 768-token cap, 40s timeout |
 | `local-codegen` | qwen3.5:9b | codegen and file questions, 65536-token context, 8192-token output cap, 300s timeout, 9.9 GB VRAM |
-| `local-strong` | qwen3.5:35b-a3b | |
+| `local-strong` | qwen3.5:35b-a3b | agents that pick their own tools. Needs the `ollama_chat/` prefix |
 | `cloud-default` | claude-sonnet-4-6 | paid |
 | `cloud-strong` | claude-opus-4-7 | paid |
 | `gpt-codegen` | gpt-6.2-sol | paid |
@@ -37,7 +37,7 @@ Two things come from `home-agent`'s compose project and must already exist:
 
 `gemini-codegen` is commented out until there is a `GEMINI_API_KEY`.
 
-`local-triage` and `local-codegen` use different context sizes, so Ollama reloads the model when switching between them.
+`local-codegen` uses a different model, so Ollama reloads when switching between it and the Alfred aliases (5 to 7 seconds).
 
 ## Spend
 
